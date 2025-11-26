@@ -1,0 +1,838 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>危機生存戰：全民守護者遊戲系統</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=DotGothic16&family=Press+Start+2P&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    
+    <style>
+        :root {
+            --acid-green: #ccff00;
+            --hot-pink: #ff0099;
+            --cyan-pop: #00f0ff;
+            --electric-purple: #bd00ff;
+            --deep-space: #050014;
+            --grid-color: rgba(0, 240, 255, 0.15);
+        }
+
+        body {
+            font-family: 'DotGothic16', sans-serif;
+            background-color: var(--deep-space);
+            color: #fff;
+            min-height: 100vh;
+            overflow-x: hidden;
+            background-image: 
+                linear-gradient(var(--grid-color) 1px, transparent 1px),
+                linear-gradient(90deg, var(--grid-color) 1px, transparent 1px);
+            background-size: 30px 30px;
+            background-position: center top;
+        }
+
+        /* 畫面受傷震動特效 */
+        .shake-screen {
+            animation: shake 0.5s cubic-bezier(.36,.07,.19,.97) both;
+        }
+
+        @keyframes shake {
+            10%, 90% { transform: translate3d(-2px, 0, 0); }
+            20%, 80% { transform: translate3d(4px, 0, 0); }
+            30%, 50%, 70% { transform: translate3d(-6px, 0, 0); }
+            40%, 60% { transform: translate3d(6px, 0, 0); }
+        }
+
+        /* 正確答案閃爍特效 */
+        .flash-success {
+            animation: flashGreen 0.5s;
+        }
+        @keyframes flashGreen {
+            0% { box-shadow: 0 0 0 0 rgba(0, 255, 0, 0); }
+            50% { box-shadow: 0 0 20px 10px rgba(0, 255, 0, 0.5); border-color: #0f0; }
+            100% { box-shadow: 0 0 0 0 rgba(0, 255, 0, 0); }
+        }
+
+        /* 掃描線 */
+        .scanlines {
+            background: linear-gradient(to bottom, rgba(255,255,255,0), rgba(255,255,255,0) 50%, rgba(0,0,0,0.2) 50%, rgba(0,0,0,0.2));
+            background-size: 100% 4px;
+            position: fixed; inset: 0; pointer-events: none; z-index: 40; opacity: 0.4;
+        }
+
+        /* Y2K 視窗 */
+        .y2k-window {
+            background: rgba(10, 5, 20, 0.9);
+            border: 2px solid var(--cyan-pop);
+            box-shadow: 6px 6px 0px var(--hot-pink);
+            backdrop-filter: blur(5px);
+            position: relative;
+        }
+
+        /* 像素按鈕 */
+        .btn-pixel {
+            background: linear-gradient(180deg, #ff6ec7 0%, var(--hot-pink) 100%);
+            border: 2px solid #fff;
+            color: #fff;
+            text-shadow: 1px 1px 0 #000;
+            box-shadow: 3px 3px 0 #000;
+            transition: all 0.1s;
+            text-transform: uppercase;
+            letter-spacing: 1px;
+        }
+        .btn-pixel:active {
+            transform: translate(2px, 2px);
+            box-shadow: 1px 1px 0 #000;
+        }
+
+        /* 選項按鈕 */
+        .option-btn {
+            background: rgba(0,0,0,0.6);
+            border: 1px solid var(--acid-green);
+            color: var(--acid-green);
+            transition: 0.2s;
+        }
+        .option-btn:hover {
+            background: var(--acid-green);
+            color: black;
+            box-shadow: 0 0 15px var(--acid-green);
+        }
+
+        /* HP 血條格子 */
+        .hp-grid {
+            background-image: linear-gradient(90deg, transparent 20%, rgba(0,0,0,0.5) 20%);
+            background-size: 8px 100%;
+        }
+
+        /* 吉祥物 */
+        .mascot-box {
+            position: fixed; bottom: 60px; left: 10px;
+            width: 90px; height: 90px; z-index: 45;
+            filter: drop-shadow(0 0 5px var(--cyan-pop));
+            animation: float 3s ease-in-out infinite;
+            cursor: pointer;
+        }
+        @keyframes float { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-8px); } }
+
+        /* 跑馬燈 */
+        .marquee-bar {
+            background: black; border-top: 2px solid var(--acid-green);
+            color: var(--acid-green); position: fixed; bottom: 0; left: 0; width: 100%;
+            z-index: 60; font-family: 'DotGothic16', monospace; font-size: 1rem; padding: 2px 0;
+        }
+
+        /* 標題字體 */
+        .en-pixel { font-family: 'Press Start 2P', cursive; }
+    </style>
+</head>
+<body class="flex flex-col items-center">
+
+    <div class="scanlines"></div>
+
+    <!-- 頂部 HUD (UI 修復版) -->
+    <div class="fixed top-0 w-full z-50 p-2">
+        <!-- 容器：限制最大寬度，居中 -->
+        <div class="mx-auto max-w-2xl bg-black/90 border-2 border-white shadow-[0_0_10px_#bd00ff] backdrop-blur-md px-3 py-2 flex justify-between items-center rounded-sm">
+            
+            <!-- 左側：標題 (禁止縮小) -->
+            <div class="flex items-center gap-2 flex-shrink-0">
+                <div class="w-2 h-2 bg-red-500 rounded-full animate-ping"></div>
+                <div class="leading-tight">
+                    <div class="text-[10px] text-gray-400 en-pixel hidden sm:block">SYSTEM_ONLINE</div>
+                    <div class="text-sm md:text-xl font-bold text-cyan-400 tracking-wide" style="text-shadow: 1px 1px 0 #000;">危機生存戰：全民守護者遊戲系統</div>
+                </div>
+            </div>
+
+            <!-- 右側：血量條 (響應式寬度) -->
+            <div class="flex items-center gap-2 flex-grow justify-end ml-2">
+                <i class="fas fa-heart text-red-500 animate-pulse text-sm md:text-xl flex-shrink-0"></i>
+                
+                <!-- 血條外框：寬度自適應，但在手機上不要太寬 -->
+                <div class="w-20 sm:w-32 md:w-48 h-4 md:h-6 bg-gray-900 border border-white relative skew-x-[-10deg] overflow-hidden flex-shrink">
+                    <!-- 血條本體 -->
+                    <div id="hp-bar" class="h-full bg-gradient-to-r from-green-400 to-green-600 hp-grid transition-all duration-300 w-full"></div>
+                </div>
+
+                <!-- 數字：固定寬度避免跳動 -->
+                <div class="en-pixel text-yellow-400 text-xs md:text-lg w-10 md:w-16 text-right flex-shrink-0" id="hp-text">100%</div>
+            </div>
+
+        </div>
+    </div>
+
+    <!-- 遊戲主舞臺 -->
+    <main id="game-stage" class="w-full max-w-3xl p-4 mt-16 mb-24 flex-grow flex flex-col justify-center items-center z-40">
+        <!-- JS 動態生成內容 -->
+    </main>
+
+    <!-- 吉祥物 -->
+    <div class="mascot-box group" onclick="playSound('click')">
+        <img src="image/LiyuChillGuy.svg" alt="Mascot" class="w-full h-full object-contain" onerror="this.src='https://img.icons8.com/fluency/96/robot-2.png'">
+        <div class="absolute -top-10 left-0 bg-white text-black text-xs p-1 border border-black opacity-0 group-hover:opacity-100 transition whitespace-nowrap">
+            公民好神
+        </div>
+    </div>
+
+    <!-- 外部連結 -->
+    <a href="https://prepare.mnd.gov.tw/" target="_blank" class="fixed bottom-16 right-4 z-40 bg-black/80 border border-white text-white px-3 py-1 text-xs hover:bg-white hover:text-black transition">
+        <i class="fas fa-download"></i> 官方手冊
+    </a>
+
+    <!-- 跑馬燈 -->
+    <div class="marquee-bar">
+        <marquee scrollamount="5">
+         危機生存戰：全民守護者遊戲系統｜Copyright © Liyuchiutiger Gongminshen｜莫急、莫慌、莫害怕｜保持冷靜｜ 堅持「3不1要」：不製造、不輕信、不轉傳、要查證
+        </marquee>
+    </div>
+
+    <canvas id="certificateCanvas" width="1000" height="700" style="display:none;"></canvas>
+
+    <script>
+        // --- 音效系統 (Web Audio API) ---
+        // 使用瀏覽器內建合成器，不需要外部 mp3 檔案
+        const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        
+        function playTone(freq, type, duration, vol = 0.1) {
+            if (audioCtx.state === 'suspended') audioCtx.resume();
+            const osc = audioCtx.createOscillator();
+            const gain = audioCtx.createGain();
+            osc.type = type;
+            osc.frequency.setValueAtTime(freq, audioCtx.currentTime);
+            gain.gain.setValueAtTime(vol, audioCtx.currentTime);
+            gain.gain.exponentialRampToValueAtTime(0.01, audioCtx.currentTime + duration);
+            osc.connect(gain);
+            gain.connect(audioCtx.destination);
+            osc.start();
+            osc.stop(audioCtx.currentTime + duration);
+        }
+
+        const sounds = {
+            click: () => playTone(800, 'square', 0.1, 0.05), // 短嗶聲
+            select: () => playTone(1200, 'sine', 0.1, 0.05), // 高頻選取
+            error: () => { // 錯誤雜訊
+                playTone(150, 'sawtooth', 0.3, 0.2);
+                playTone(100, 'square', 0.3, 0.2);
+            },
+            success: () => { // 勝利和弦
+                playTone(600, 'sine', 0.1, 0.1);
+                setTimeout(() => playTone(800, 'sine', 0.1, 0.1), 100);
+                setTimeout(() => playTone(1200, 'square', 0.3, 0.1), 200);
+            },
+            alarm: () => { // 警報聲
+                const now = audioCtx.currentTime;
+                const osc = audioCtx.createOscillator();
+                const gain = audioCtx.createGain();
+                osc.type = 'sawtooth';
+                osc.frequency.setValueAtTime(600, now);
+                osc.frequency.linearRampToValueAtTime(800, now + 0.5);
+                osc.frequency.linearRampToValueAtTime(600, now + 1.0);
+                gain.gain.value = 0.1;
+                osc.connect(gain);
+                gain.connect(audioCtx.destination);
+                osc.start();
+                osc.stop(now + 1.5);
+            }
+        };
+
+        function playSound(name) {
+            try { if(sounds[name]) sounds[name](); } catch(e) {}
+        }
+
+        // --- 遊戲邏輯 ---
+
+        const gameState = {
+            hp: 100,
+            stageIndex: 0,
+            inventory: [],
+            playerName: ""
+        };
+
+        // 20關卡資料 (完整版)
+        const stages = [
+            // 0. 開場
+            {
+                type: 'story',
+                title: "系統啟動",
+                content: `
+                    <p class="mb-4 text-cyan-300 text-lg">>> 身份驗證中...</p>
+                    <p class="mb-4">20XX年，警報聲劃破天際，通訊中斷。<br>這不是演習，這是生存考驗。</p>
+                    <p class="mb-6 text-pink-500 font-bold">你準備好守護家園了嗎？</p>
+                    <p class="text-xs text-gray-400 mt-8 blink">_點擊開始以啟動任務_</p>
+                `,
+                btnText: "開始任務 (START)"
+            },
+            // 1. 物資
+            {
+                type: 'packing',
+                title: "Lv.01 關鍵物資",
+                desc: "撤離倒數！選取 <span class='text-pink-500'>4項</span> 核心生存裝備。",
+                limit: 4,
+                items: [
+                    { id: 1, name: "飲用水(3L)", icon: "fa-bottle-water", valid: true },
+                    { id: 2, name: "遊戲機", icon: "fa-gamepad", valid: false },
+                    { id: 3, name: "乾糧罐頭", icon: "fa-bread-slice", valid: true },
+                    { id: 4, name: "證件影本", icon: "fa-id-card", valid: true },
+                    { id: 5, name: "收音機", icon: "fa-radio", valid: true },
+                    { id: 6, name: "巨大布偶", icon: "fa-cat", valid: false }
+                ],
+                knowledge: { title: "避難包原則", text: "每人每日3公升水(3天份)、乾糧、急救箱、收音機、證件影本、現金。" }
+            },
+            // 2. 特殊需求
+            {
+                type: 'packing',
+                title: "Lv.02 特殊照護",
+                desc: "家中有嬰兒與長輩。追加 <span class='text-pink-500'>2項</span> 物品。",
+                limit: 2,
+                items: [
+                    { id: 7, name: "尿布/奶粉", icon: "fa-baby", valid: true },
+                    { id: 8, name: "平板電腦", icon: "fa-tablet", valid: false },
+                    { id: 9, name: "處方藥/假牙", icon: "fa-pills", valid: true },
+                    { id: 10, name: "麻將組", icon: "fa-dice", valid: false }
+                ],
+                knowledge: { title: "特殊需求", text: "嬰幼兒需奶粉尿布；長者需處方藥、助聽器電池、備用眼鏡。" }
+            },
+            // 3. 集合點
+            {
+                type: 'quiz',
+                title: "Lv.03 通訊中斷",
+                desc: "家人失聯，手機不通。",
+                question: "最佳集合點是？",
+                options: [
+                    { text: "市中心百貨公司", correct: false, damage: 20, feedback: "人潮擁擠且危險。" },
+                    { text: "附近的公園或避難所", correct: true, damage: 0, feedback: "正確。空曠且官方指定。" },
+                    { text: "不用約，打電話就好", correct: false, damage: 30, feedback: "錯誤。基地臺可能失效。" }
+                ],
+                knowledge: { title: "家庭防災會議", text: "約定緊急集合點、聯絡人，確認避難收容處所位置。" }
+            },
+            // 4. 停電
+            {
+                type: 'quiz',
+                title: "Lv.04 全城停電",
+                desc: "電網癱瘓，ATM無法使用。",
+                question: "關鍵準備？",
+                options: [
+                    { text: "大量蠟燭", correct: false, damage: 20, feedback: "易引發火災。" },
+                    { text: "少量現金與零錢", correct: true, damage: 0, feedback: "正確。電子支付失效時使用。" },
+                    { text: "發電機", correct: false, damage: 10, feedback: "維護困難。" }
+                ],
+                knowledge: { title: "停電應變", text: "備妥現金、手電筒、電池。" }
+            },
+            // 5. 資安
+            {
+                type: 'quiz',
+                title: "Lv.05 資安陷阱",
+                desc: "發現免費 Wi-Fi 'Free_SOS'。",
+                question: "是否連線？",
+                options: [
+                    { text: "立即連線", correct: false, damage: 40, feedback: "個資外洩風險高。" },
+                    { text: "拒絕連線", correct: true, damage: 0, feedback: "正確。避免駭客竊取資料。" },
+                    { text: "下載App", correct: false, damage: 50, feedback: "可能植入木馬。" }
+                ],
+                knowledge: { title: "資安防護", text: "不連可疑Wi-Fi、不亂掃QR Code、不下載不明軟體。" }
+            },
+            // 6. 數位隱私
+            {
+                type: 'quiz',
+                title: "Lv.06 數位隱私",
+                desc: "App要求相機權限。",
+                question: "處置方式？",
+                options: [
+                    { text: "全部允許", correct: false, damage: 30, feedback: "可能洩漏位置資訊。" },
+                    { text: "拒絕授權或刪除", correct: true, damage: 0, feedback: "正確。保護行蹤。" },
+                    { text: "分享給朋友", correct: false, damage: 30, feedback: "錯誤。" }
+                ],
+                knowledge: { title: "資安四不六要", text: "攝影設備可能洩漏位置，危機時需謹慎使用。" }
+            },
+            // 7. 空襲
+            {
+                type: 'quiz',
+                title: "Lv.07 警報識別",
+                desc: "聽音：1長音(15秒)，2短音(5秒)，循環3次。",
+                question: "這是什麼警報？",
+                sound: 'alarm', // 觸發警報音效
+                options: [
+                    { text: "海嘯警報", correct: false, damage: 20, feedback: "錯誤。" },
+                    { text: "防空警報 (空襲)", correct: true, damage: 0, feedback: "正確！立即避難。" },
+                    { text: "消防車", correct: false, damage: 30, feedback: "錯誤。" }
+                ],
+                knowledge: { title: "防空警報", text: "1長音2短音，循環3次。聽到後立即進入室內或地下室。" }
+            },
+            // 8. 海嘯
+            {
+                type: 'quiz',
+                title: "Lv.08 海嘯來襲",
+                desc: "沿海強震，發布海嘯警報。",
+                question: "避難方式？",
+                options: [
+                    { text: "開車沿海岸跑", correct: false, damage: 50, feedback: "可能被浪追上。" },
+                    { text: "往內陸高處(3樓+)移動", correct: true, damage: 0, feedback: "正確。垂直避難。" },
+                    { text: "去海邊看浪", correct: false, damage: 100, feedback: "致命錯誤。" }
+                ],
+                knowledge: { title: "海嘯避難", text: "往內陸高處移動。原則上採垂直避難，建議高度3層樓以上。" }
+            },
+            // 9. 室內避難
+            {
+                type: 'quiz',
+                title: "Lv.09 室內避難",
+                desc: "空襲時來不及去地下室。",
+                question: "家中何處安全？",
+                options: [
+                    { text: "窗邊", correct: false, damage: 50, feedback: "玻璃碎片危險。" },
+                    { text: "無窗房間或走道", correct: true, damage: 0, feedback: "正確。遠離外牆。" },
+                    { text: "搭電梯", correct: false, damage: 40, feedback: "停電會受困。" }
+                ],
+                knowledge: { title: "室內避難", text: "遠離窗戶、玻璃。選擇無窗房間。採趴下、掩護、穩住姿勢。" }
+            },
+            // 10. 戶外避難
+            {
+                type: 'quiz',
+                title: "Lv.10 戶外轟炸",
+                desc: "飛彈來襲，周圍無建築。",
+                question: "正確姿勢？",
+                options: [
+                    { text: "趴下，胸口離地，嘴微張", correct: true, damage: 0, feedback: "完美。防震波。" },
+                    { text: "抱頭，胸口貼地", correct: false, damage: 30, feedback: "震波衝擊內臟。" },
+                    { text: "躲汽車旁", correct: false, damage: 50, feedback: "汽車易爆炸。" }
+                ],
+                knowledge: { title: "戶外避難", text: "趴下、掩護、穩住。胸口離地、嘴微張(平衡耳壓)。背對爆炸方向。" }
+            },
+            // 11. 行車
+            {
+                type: 'quiz',
+                title: "Lv.11 行車應變",
+                desc: "開車時聽到警報。",
+                question: "駕駛應如何？",
+                options: [
+                    { text: "加速衝回家", correct: false, damage: 40, feedback: "易車禍。" },
+                    { text: "靠邊停，人離車避難", correct: true, damage: 0, feedback: "正確。" },
+                    { text: "留車內", correct: false, damage: 50, feedback: "車輛非掩體。" }
+                ],
+                knowledge: { title: "避難原則", text: "行駛中車輛應靠邊停放，人員下車前往最近避難處所。" }
+            },
+            // 12. 核災
+            {
+                type: 'quiz',
+                title: "Lv.12 核災應變",
+                desc: "核子事故警報。",
+                question: "首要行動？",
+                options: [
+                    { text: "立即撤離", correct: false, damage: 30, feedback: "暴露輻射塵。" },
+                    { text: "入室關窗，聽指示", correct: true, damage: 0, feedback: "正確。阻絕輻射。" },
+                    { text: "喝雨水", correct: false, damage: 80, feedback: "禁止。" }
+                ],
+                knowledge: { title: "核災應變", text: "進入室內、關閉門窗。聽候政府指示服用碘片。" }
+            },
+            // 13. 毒氣
+            {
+                type: 'quiz',
+                title: "Lv.13 毒氣外洩",
+                desc: "刺鼻大蒜味，皮膚刺痛。",
+                question: "往哪移動？",
+                options: [
+                    { text: "地下室", correct: false, damage: 40, feedback: "毒氣比空氣重。" },
+                    { text: "上風處、高處", correct: true, damage: 0, feedback: "正確。" },
+                    { text: "原地不動", correct: false, damage: 60, feedback: "錯誤。" }
+                ],
+                knowledge: { title: "毒化災應變", text: "往上風處移動。處置步驟：脫、沖、蓋、送。" }
+            },
+            // 14. CPR
+            {
+                type: 'quiz',
+                title: "Lv.14 CPR 急救",
+                desc: "無呼吸心跳。按壓標準？",
+                question: "深度與速率？",
+                options: [
+                    { text: "2公分，隨意壓", correct: false, damage: 40, feedback: "無效。" },
+                    { text: "5-6公分，100-120下/分", correct: true, damage: 0, feedback: "正確。高品質CPR。" },
+                    { text: "用力搖晃", correct: false, damage: 20, feedback: "錯誤。" }
+                ],
+                knowledge: { title: "CPR口訣", text: "用力壓、快快壓、胸回彈、莫中斷。" }
+            },
+            // 15. 止血
+            {
+                type: 'quiz',
+                title: "Lv.15 動脈止血",
+                desc: "噴射狀大出血。",
+                question: "止血帶位置？",
+                options: [
+                    { text: "脖子", correct: false, damage: 100, feedback: "嚴重錯誤！" },
+                    { text: "傷口上方5-8公分", correct: true, damage: 0, feedback: "正確。" },
+                    { text: "直接綁傷口", correct: false, damage: 30, feedback: "效果差。" }
+                ],
+                knowledge: { title: "止血方法", text: "直接加壓 -> 無效則用止血帶。" }
+            },
+            // 16. 搬運
+            {
+                type: 'quiz',
+                title: "Lv.16 緊急搬運",
+                desc: "徒手搬運下樓。",
+                question: "正確方式？",
+                options: [
+                    { text: "背負法", correct: true, damage: 0, feedback: "正確。" },
+                    { text: "拖雙腳", correct: false, damage: 20, feedback: "頭部撞擊。" },
+                    { text: "倒立", correct: false, damage: 30, feedback: "錯誤。" }
+                ],
+                knowledge: { title: "搬運傷患", text: "下樓時傷者頭朝上。非必要不移動脊椎損傷者。" }
+            },
+            // 17. 敵軍
+            {
+                type: 'quiz',
+                title: "Lv.17 遭遇敵軍",
+                desc: "目擊敵軍部隊。",
+                question: "行動決策？",
+                options: [
+                    { text: "拍照打卡", correct: false, damage: 60, feedback: "暴露位置。" },
+                    { text: "隱蔽，安靜離開", correct: true, damage: 0, feedback: "正確。" },
+                    { text: "丟石頭", correct: false, damage: 80, feedback: "危險。" }
+                ],
+                knowledge: { title: "遇敵軍", text: "遠離、隱蔽。勿拍照錄影上傳，以免暴露我軍或自身位置。" }
+            },
+            // 18. 假訊息
+            {
+                type: 'quiz',
+                title: "Lv.18 認知作戰",
+                desc: "網傳「政府已投降」。",
+                question: "如何應對？",
+                options: [
+                    { text: "轉發", correct: false, damage: 30, feedback: "散布謠言。" },
+                    { text: "堅持「3不1要」，查證", correct: true, damage: 0, feedback: "正確。" },
+                    { text: "崩潰", correct: false, damage: 10, feedback: "冷靜。" }
+                ],
+                knowledge: { title: "認知作戰", text: "不製造、不輕信、不轉傳、要查證。" }
+            },
+            // 19. 收容所
+            {
+                type: 'quiz',
+                title: "Lv.19 避難生活",
+                desc: "在收容所，物資有限。",
+                question: "態度？",
+                options: [
+                    { text: "先搶先贏", correct: false, damage: 40, feedback: "引發衝突。" },
+                    { text: "遵守公約，互助", correct: true, damage: 0, feedback: "正確。" },
+                    { text: "私藏", correct: false, damage: 30, feedback: "錯誤。" }
+                ],
+                knowledge: { title: "收容處所", text: "登記身分、遵守生活公約、配合自治會運作。" }
+            },
+            // 20. 心理
+            {
+                type: 'quiz',
+                title: "Lv.20 守護家園",
+                desc: "長期壓力下，如何調適？",
+                question: "最佳行動？",
+                options: [
+                    { text: "封閉自我", correct: false, damage: 20, feedback: "易憂鬱。" },
+                    { text: "加入志工或民防", correct: true, damage: 0, feedback: "正確。行動降低焦慮。" }
+                ],
+                knowledge: { title: "民防動員", text: "我們需要你。參加防災士培訓、加入義警消或志工。" }
+            },
+            // Victory
+            {
+                type: 'victory',
+                title: "任務完成",
+                desc: "公民好神，生存確認。你已完成全套演練。",
+            }
+        ];
+
+        function initGame() {
+            renderStage();
+        }
+
+        function renderStage() {
+            const container = document.getElementById('game-stage');
+            const data = stages[gameState.stageIndex];
+            
+            if (gameState.hp <= 0) {
+                renderGameOver(container);
+                return;
+            }
+
+            // 播放關卡特定音效
+            if (data.sound) playSound(data.sound);
+
+            container.innerHTML = '';
+            const card = document.createElement('div');
+            card.className = "y2k-window w-full p-4 md:p-8 animate-[pulse_0.5s_ease-out]";
+            
+            const headerHTML = `
+                <div class="mb-4 border-b-2 border-white/20 pb-2 flex justify-between items-end">
+                    <h2 class="text-xl md:text-3xl text-cyan-400 font-bold drop-shadow-[0_0_5px_#0ff]">${data.title}</h2>
+                    <span class="text-xs md:text-sm text-pink-500 en-pixel">STAGE_${gameState.stageIndex}/20</span>
+                </div>
+            `;
+
+            let html = '';
+
+            if (data.type === 'story') {
+                html = `
+                    <div class="text-center py-6">
+                        <i class="fas fa-satellite-dish text-6xl md:text-7xl text-purple-400 mb-6 animate-bounce"></i>
+                        ${headerHTML}
+                        <div class="text-left text-lg leading-relaxed mb-8 bg-black/40 p-4 border-l-4 border-purple-500">
+                            ${data.content}
+                        </div>
+                        <button onclick="playSound('select'); nextStage()" class="btn-pixel w-full md:w-auto px-10 py-4 text-xl font-bold">
+                            ${data.btnText}
+                        </button>
+                    </div>
+                `;
+            } else if (data.type === 'packing') {
+                html = `
+                    ${headerHTML}
+                    <p class="mb-4 text-gray-200">${data.desc}</p>
+                    <div class="text-right text-xs text-yellow-300 mb-2 en-pixel">SELECTED: ${gameState.inventory.length}/${data.limit}</div>
+                    
+                    <div class="grid grid-cols-2 md:grid-cols-3 gap-3 mb-6">
+                        ${data.items.map(item => `
+                            <div id="item-${item.id}" onclick="toggleItem(${item.id}, ${item.valid})" 
+                                class="border-2 border-gray-600 bg-black/50 p-3 flex flex-col items-center cursor-pointer hover:border-green-400 hover:bg-green-900/30 transition relative group">
+                                <i class="fas ${item.icon} text-3xl mb-2 text-gray-400 group-hover:text-green-400"></i>
+                                <span class="text-sm font-bold text-center text-gray-300 group-hover:text-white">${item.name}</span>
+                                <div class="absolute top-1 right-1 w-3 h-3 border border-white indicator rounded-sm"></div>
+                            </div>
+                        `).join('')}
+                    </div>
+                    <button onclick="submitPacking(${data.limit})" class="btn-pixel w-full py-4 text-lg font-bold">確認 (CONFIRM)</button>
+                `;
+            } else if (data.type === 'quiz') {
+                html = `
+                    ${headerHTML}
+                    <div class="bg-gray-900/60 border-2 border-purple-500 p-4 mb-6 shadow-[0_0_10px_#bd00ff]">
+                        <div class="text-purple-300 text-xs mb-1 en-pixel">> INCOMING_MESSAGE:</div>
+                        <div class="text-lg text-gray-200 mb-2">${data.desc}</div>
+                        <div class="text-white font-bold text-xl">${data.question}</div>
+                    </div>
+                    <div class="space-y-3">
+                        ${data.options.map((opt, idx) => `
+                            <button onclick="handleAnswer(${idx})" class="option-btn w-full text-left p-4 text-green-300 font-bold flex items-center group">
+                                <span class="bg-green-400 text-black px-2 mr-3 text-sm en-pixel group-hover:bg-white">${String.fromCharCode(65+idx)}</span>
+                                ${opt.text}
+                            </button>
+                        `).join('')}
+                    </div>
+                `;
+            } else if (data.type === 'victory') {
+                playSound('success');
+                html = `
+                    <div class="text-center py-6">
+                        <i class="fas fa-trophy text-6xl text-yellow-400 mb-6 drop-shadow-[0_0_15px_#ff0]"></i>
+                        <h2 class="text-3xl text-green-400 font-bold mb-4 en-pixel">SURVIVAL CONFIRMED</h2>
+                        <p class="text-xl mb-8 text-gray-200">${data.desc}</p>
+                        
+                        <div class="bg-black/60 border-2 border-cyan-400 p-6 max-w-md mx-auto mb-8">
+                            <label class="block text-left text-cyan-300 mb-2 text-sm">輸入您的姓名：</label>
+                            <input type="text" id="playerNameInput" placeholder=您的姓名" class="w-full bg-black border border-white text-white p-3 text-xl text-center mb-4 focus:border-pink-500 outline-none uppercase font-mono">
+                            <button onclick="generateCertificate()" class="btn-pixel w-full py-3 font-bold flex items-center justify-center gap-2">
+                                <i class="fas fa-print"></i> 生成證書
+                            </button>
+                        </div>
+                        <div class="text-gray-400 text-sm en-pixel">HP REMAINING: ${gameState.hp}%</div>
+                        <button onclick="location.reload()" class="mt-6 text-pink-500 underline text-sm hover:text-white">系統重啟</button>
+                    </div>
+                `;
+            }
+
+            card.innerHTML = html;
+            container.appendChild(card);
+            window.scrollTo(0,0);
+        }
+
+        function renderGameOver(container) {
+            playSound('error');
+            container.innerHTML = `
+                <div class="y2k-window w-full p-10 text-center border-red-600 shadow-[0_0_30px_#f00]">
+                    <i class="fas fa-skull-crossbones text-8xl text-red-600 mb-6 animate-pulse"></i>
+                    <h2 class="text-4xl text-red-500 font-bold mb-4 en-pixel">GAME OVER</h2>
+                    <p class="text-xl mb-8 text-white">錯誤的決策導致失敗。<br>請閱讀《當危機來臨時 - 臺灣全民安全指引》手冊後再戰。</p>
+                    <button onclick="location.reload()" class="btn-pixel bg-red-600 w-full py-4 text-xl">
+                        重新啟動任務
+                    </button>
+                </div>
+            `;
+        }
+
+        function toggleItem(id, isValid) {
+            playSound('select');
+            const el = document.getElementById(`item-${id}`);
+            const indicator = el.querySelector('.indicator');
+            
+            if (gameState.inventory.includes(id)) {
+                gameState.inventory = gameState.inventory.filter(i => i !== id);
+                el.classList.remove('border-green-400', 'bg-green-900/30');
+                el.classList.add('border-gray-600', 'bg-black/50');
+                indicator.style.backgroundColor = 'transparent';
+            } else {
+                if (gameState.inventory.length < stages[gameState.stageIndex].limit) {
+                    gameState.inventory.push(id);
+                    el.classList.add('border-green-400', 'bg-green-900/30');
+                    el.classList.remove('border-gray-600', 'bg-black/50');
+                    indicator.style.backgroundColor = '#0f0';
+                }
+            }
+        }
+
+        function submitPacking(limit) {
+            playSound('click');
+            if (gameState.inventory.length < limit) {
+                alert("SYSTEM ALERT: 裝備未齊全");
+                return;
+            }
+            const currentStage = stages[gameState.stageIndex];
+            let mistakes = 0;
+            gameState.inventory.forEach(id => {
+                const item = currentStage.items.find(i => i.id === id);
+                if (!item.valid) mistakes++;
+            });
+
+            if (mistakes > 0) {
+                const dmg = 10 * mistakes;
+                damagePlayer(dmg);
+                playSound('error');
+                showVaporModal("警告 WARNING", `物品選擇錯誤，生存率下降 ${dmg}%`, currentStage.knowledge);
+            } else {
+                playSound('success');
+                showVaporModal("確認 OK", "裝備確認完畢。", currentStage.knowledge);
+            }
+        }
+
+        function handleAnswer(idx) {
+            const currentStage = stages[gameState.stageIndex];
+            const choice = currentStage.options[idx];
+            if (choice.correct) {
+                playSound('success');
+                // 視覺回饋：邊框發光
+                document.querySelector('.y2k-window').classList.add('flash-success');
+                setTimeout(() => showVaporModal("正確 CORRECT", `判斷正確。<br>${choice.feedback}`, currentStage.knowledge), 500);
+            } else {
+                damagePlayer(choice.damage);
+                playSound('error');
+                // 視覺回饋：震動
+                document.body.classList.add('shake-screen');
+                setTimeout(() => {
+                    document.body.classList.remove('shake-screen');
+                    showVaporModal("錯誤 ERROR", `判斷錯誤。<br>${choice.feedback}<br>HP -${choice.damage}`, currentStage.knowledge);
+                }, 500);
+            }
+        }
+
+        function showVaporModal(title, msg, knowledge) {
+            const modal = document.createElement('div');
+            modal.className = "fixed inset-0 bg-black/80 flex items-center justify-center z-[60] p-4 backdrop-blur-sm";
+            const isWarning = title.includes("警告") || title.includes("錯誤");
+            const icon = isWarning ? "❌" : "💾";
+
+            modal.innerHTML = `
+                <div class="y2k-window w-full max-w-md animate-[bounce_0.2s] bg-gray-200 border-2 border-white text-black p-0 overflow-hidden">
+                    <div class="bg-gradient-to-r from-pink-500 to-purple-500 text-white p-2 flex justify-between font-bold">
+                        <span>${title}</span>
+                        <button onclick="this.closest('.fixed').remove(); nextStage()" class="bg-gray-300 text-black px-2 border border-gray-600">X</button>
+                    </div>
+                    <div class="p-6">
+                        <div class="flex items-start gap-4 mb-4">
+                            <span class="text-4xl">${icon}</span>
+                            <div class="text-lg font-bold">${msg}</div>
+                        </div>
+                        ${knowledge ? `
+                            <div class="bg-white border-2 border-gray-400 p-3 text-sm h-32 overflow-y-auto shadow-inner">
+                                <strong class="block text-purple-700 mb-1 border-b pb-1">ℹ️ ${knowledge.title}</strong>
+                                <div class="leading-relaxed">${knowledge.text}</div>
+                            </div>
+                        ` : ''}
+                        <div class="mt-6 flex justify-center">
+                            <button id="modalBtn" class="px-8 py-2 bg-gray-300 border-2 border-white border-b-black border-r-black font-bold text-black shadow active:border-t-black active:border-l-black">
+                                確定 (OK)
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            `;
+            document.body.appendChild(modal);
+            document.getElementById('modalBtn').onclick = () => {
+                playSound('click');
+                modal.remove();
+                nextStage();
+            };
+        }
+
+        function damagePlayer(amount) {
+            gameState.hp = Math.max(0, gameState.hp - amount);
+            document.getElementById('hp-text').innerText = gameState.hp + '%';
+            
+            const bar = document.getElementById('hp-bar');
+            bar.style.width = gameState.hp + '%';
+            bar.classList.remove('from-green-400', 'to-green-600', 'from-yellow-400', 'to-yellow-600', 'from-red-500', 'to-red-700');
+            if(gameState.hp < 30) bar.classList.add('bg-gradient-to-r', 'from-red-500', 'to-red-700');
+            else if(gameState.hp < 60) bar.classList.add('bg-gradient-to-r', 'from-yellow-400', 'to-yellow-600');
+            else bar.classList.add('bg-gradient-to-r', 'from-green-400', 'to-green-600');
+        }
+
+        function nextStage() {
+            gameState.inventory = [];
+            gameState.stageIndex++;
+            renderStage();
+        }
+
+        function generateCertificate() {
+            playSound('success');
+            const name = document.getElementById('playerNameInput').value.trim();
+            if (!name) { alert("請輸入姓名！"); return; }
+
+            const canvas = document.getElementById('certificateCanvas');
+            const ctx = canvas.getContext('2d');
+
+            const grad = ctx.createLinearGradient(0, 0, 1000, 700);
+            grad.addColorStop(0, "#050014");
+            grad.addColorStop(1, "#1a0033");
+            ctx.fillStyle = grad;
+            ctx.fillRect(0, 0, 1000, 700);
+
+            ctx.strokeStyle = "rgba(255, 0, 153, 0.3)";
+            ctx.lineWidth = 2;
+            for(let i=0; i<1000; i+=60) { ctx.beginPath(); ctx.moveTo(i,0); ctx.lineTo(i,700); ctx.stroke(); }
+            for(let i=0; i<700; i+=60) { ctx.beginPath(); ctx.moveTo(0,i); ctx.lineTo(1000,i); ctx.stroke(); }
+
+            ctx.lineWidth = 10;
+            ctx.strokeStyle = "#00f0ff";
+            ctx.strokeRect(20, 20, 960, 660);
+            
+            ctx.font = "bold 60px 'Noto Sans TC'";
+            ctx.fillStyle = "#fff";
+            ctx.shadowColor = "#00f0ff";
+            ctx.shadowBlur = 20;
+            ctx.fillText("危機生存戰：全民守護者遊戲系統", 60, 120);
+            
+            ctx.fillStyle = "#ccff00";
+            ctx.shadowColor = "#ccff00";
+            ctx.fillText("臺灣公民好神防衛生存證書", 60, 200);
+            ctx.shadowBlur = 0;
+
+            ctx.fillStyle = "rgba(0,0,0,0.5)";
+            ctx.fillRect(60, 280, 880, 200);
+            ctx.strokeStyle = "#fff";
+            ctx.lineWidth = 2;
+            ctx.strokeRect(60, 280, 880, 200);
+
+            ctx.font = "30px 'Noto Sans TC'";
+            ctx.fillStyle = "#aaa";
+            ctx.fillText("通過者姓名 (NAME):", 90, 340);
+            ctx.font = "bold 80px Arial";
+            ctx.fillStyle = "#ff0099";
+            ctx.fillText(name.toUpperCase(), 90, 430);
+
+            ctx.font = "30px 'Noto Sans TC'";
+            ctx.fillStyle = "#fff";
+            ctx.fillText(`茲證明公民已通過生存認證，最終生存率: ${gameState.hp}%`, 60, 550);
+
+            ctx.font = "20px Arial";
+            ctx.fillStyle = "#888";
+            ctx.fillText("Copyright © Liyuchiutiger Gongminshen", 60, 660);
+
+            const link = document.createElement('a');
+            link.download = `證書下載_${name}.png`;
+            link.href = canvas.toDataURL();
+            link.click();
+        }
+
+        initGame();
+    </script>
+</body>
+</html>
